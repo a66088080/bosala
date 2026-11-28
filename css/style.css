@@ -187,6 +187,17 @@ input::placeholder, textarea::placeholder { color: #8c88ad; }
 .cover-boxes .gift-row i:nth-child(4) { transform: translateY(-6px) rotate(5deg); background: linear-gradient(150deg, #a78bfa, #4c2fa0); }
 .cover-buzz { background: radial-gradient(circle at 50% 70%, rgba(255, 84, 112, .45), transparent 55%), linear-gradient(150deg, #3a0f24, #0b1026); }
 .cover-buzz .cover-title { color: #ffd2da; text-shadow: 0 4px 0 #7a0f24, 0 10px 30px rgba(255, 84, 112, .55); transform: translateY(-28%); }
+.cover-kids { background: radial-gradient(circle at 70% 25%, rgba(74, 222, 128, .38), transparent 55%), radial-gradient(circle at 20% 80%, rgba(96, 165, 250, .3), transparent 50%), linear-gradient(150deg, #14532d, #0b1026); }
+.cover-kids .cover-title { color: #dcfce7; text-shadow: 0 4px 0 #166534, 0 10px 30px rgba(74, 222, 128, .5); }
+.cover-kids .kid-row { position: absolute; bottom: 10%; display: flex; gap: 10px; }
+.cover-kids .kid-row i { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-style: normal; font-weight: 900; font-size: 1.3rem; color: #0b1026; box-shadow: 0 6px 0 rgba(0, 0, 0, .3); animation: kid-bob 2.4s ease-in-out infinite; }
+.cover-kids .kid-row i:nth-child(1) { background: #4ade80; }
+.cover-kids .kid-row i:nth-child(2) { background: #60a5fa; animation-delay: .2s; }
+.cover-kids .kid-row i:nth-child(3) { background: var(--gold); animation-delay: .4s; }
+.cover-kids .kid-row i:nth-child(4) { background: #f472b6; animation-delay: .6s; }
+.cover-kids .kid-row i:nth-child(5) { background: #a78bfa; animation-delay: .8s; }
+@keyframes kid-bob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-8px) rotate(4deg); } }
+
 /* عنوان الغلاف: سطر واحد يتناسب مع عرض البطاقة نفسها (وليس الشاشة)، في الثلث العلوي فوق الزخارف */
 .cover { container-type: inline-size; }
 .cover .cover-title {
@@ -382,6 +393,12 @@ button.power.usable:hover { transform: scale(1.15); }
 .cat-col.cat-islamic { --cat: #2dd4bf; }
 .cat-col.cat-geo { --cat: #60a5fa; }
 .cat-col.cat-general { --cat: #f5c542; }
+/* أعمدة مسابقة الصغار */
+.board.kids-board { grid-template-columns: repeat(4, 1fr); }
+.cat-col.cat-k_math { --cat: #60a5fa; }
+.cat-col.cat-k_physics { --cat: #a78bfa; }
+.cat-col.cat-k_bio { --cat: #4ade80; }
+.cat-col.cat-k_sharia { --cat: #2dd4bf; }
 .cat-head { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 0.7rem; margin-bottom: 0.7rem; border-radius: var(--radius-sm); background: linear-gradient(135deg, color-mix(in srgb, var(--cat) 32%, transparent), transparent); border-bottom: 2px solid var(--cat); }
 .cat-icon { display: grid; place-items: center; font-size: 1.8rem; color: var(--cat); }
 .cat-head h3 { font-size: 1.15rem; font-weight: 900; }
@@ -695,8 +712,11 @@ button.box:active { transform: scale(.96); }
   .feature { grid-template-columns: 1fr; }
   .feature-cover { min-height: 220px; order: -1; }
 }
+@media (max-width: 1400px) {
+  .board.kids-board { grid-template-columns: repeat(2, 1fr); }
+}
 @media (max-width: 900px) {
-  .board { grid-template-columns: 1fr; }
+  .board, .board.kids-board { grid-template-columns: 1fr; }
   .wheel-layout, .remote-layout { grid-template-columns: 1fr; justify-items: center; }
 }
 

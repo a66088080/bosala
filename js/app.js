@@ -9,6 +9,8 @@
   const STATE_KEY = 'bosala_state_v1';
   const CUSTOM_KEY = 'bosala_custom_v1';
   const MAX_TEAMS = 6;
+  const KIDS_MAX_TEAMS = 3; // مسابقة الصغار: 3 فرق كحد أقصى
+  const KIDS_CARD_OPTIONS = [16, 32];
   const MIN_TEAMS = 2;
   const CARDS_PER_LEVEL = 2;
   const TIMER_OPTIONS = [20, 30, 45, 60];
@@ -31,6 +33,13 @@
     general: ['k_math', 'k_physics', 'k_bio'],
   };
   const isKidCat = c => typeof c === 'string' && c.startsWith('k_');
+  // أعمدة لوحة مسابقة الصغار
+  const KID_COLUMNS = [
+    { id: 'k_math', name: 'رياضيات', icon: Icon('math'), desc: 'جمع وضرب • أنماط • ألغاز' },
+    { id: 'k_physics', name: 'علوم وفيزياء', icon: Icon('atom'), desc: 'ضوء • حرارة • مغناطيس • فضاء' },
+    { id: 'k_bio', name: 'أحياء', icon: Icon('leaf'), desc: 'حيوانات • نباتات • جسم الإنسان' },
+    { id: 'k_sharia', name: 'تربية إسلامية', icon: Icon('quran'), desc: 'أنبياء • عبادات • آداب' },
+  ];
   const DEFAULT_KID_NAMES = ['فريق البراعم', 'فريق الأشبال', 'فريق العباقرة الصغار', 'فريق المكتشفين', 'فريق النجوم الصغيرة', 'فريق الفراشات'];
   const SEEN_KEY = 'bosala_seen_v1';
   const LEVELS = [
@@ -64,6 +73,11 @@
       name: 'صناديق الحظ', icon: 'gift',
       desc: 'صناديق مرقّمة أغلبها أسئلة، وبينها مفاجآت: هدية وقنبلة وسرقة ودور إضافي وسؤال مضاعف وعجلة حظ.',
       meta: ['2–6 فرق', '24–48 صندوقاً', 'مفاجآت', 'بالدور'],
+    },
+    kids: {
+      name: 'مسابقة الصغار', icon: 'kid',
+      desc: 'لوحة خاصة بالصغار أقل من 12 سنة: رياضيات وعلوم وأحياء وتربية إسلامية، بأسئلة تناسب أعمارهم، وحتى 3 فرق.',
+      meta: ['2–3 فرق', '16 أو 32 بطاقة', 'أسئلة الصغار', 'بالدور'],
     },
     buzz: {
       name: 'جولة الجرس', icon: 'bell',
@@ -171,7 +185,8 @@
   if (!MODES[state.mode]) state.mode = 'board';
   state.settings = { boxesCount: 36, buzzCount: 15, ...state.settings };
   if (!Array.isArray(state.boxes)) state.boxes = [];
-  const gameBroken = (state.mode === 'board' && !(state.board && state.board.length))
+  state.settings = { kidsCards: 16, ...state.settings };
+  const gameBroken = ((state.mode === 'board' || state.mode === 'kids') && !(state.board && state.board.length))
     || (state.mode === 'boxes' && !state.boxes.length)
     || (state.mode === 'buzz' && !state.buzz);
   if (state.phase === 'game' && gameBroken) state.phase = 'lobby';
@@ -264,7 +279,7 @@
   function pickKidsQuestion(boardCat, level) {
     const all = kidsQuestions();
     const pool = all.filter(q => !state.usedQids.includes(q.id));
-    const subs = BOARD_TO_KIDS[boardCat] || [];
+    const subs = isKidCat(boardCat) ? [boardCat] : (BOARD_TO_KIDS[boardCat] || []);
     const tiers = [
       q => subs.includes(q.cat) && q.level === level,
       q => q.level === level,
@@ -278,13 +293,18 @@
     return all.length ? pickFresh(all, 1)[0] : null;
   }
 
+  function boardCats() { return state.mode === 'kids' ? KID_COLUMNS : CATS; }
+  function maxTeams() { return state.mode === 'kids' ? KIDS_MAX_TEAMS : MAX_TEAMS; }
+
   function buildBoard() {
-    const pool = allQuestions();
+    const kidsMode = state.mode === 'kids';
+    const pool = kidsMode ? kidsQuestions() : allQuestions();
+    const perLevel = kidsMode ? (state.settings.kidsCards === 32 ? 2 : 1) : CARDS_PER_LEVEL;
     const board = [];
     const taken = [];
-    CATS.forEach(cat => LEVELS.forEach(lv => {
+    boardCats().forEach(cat => LEVELS.forEach(lv => {
       const cands = pool.filter(q => q.cat === cat.id && q.level === lv.points);
-      const picks = pickFresh(cands, CARDS_PER_LEVEL);
+      const picks = pickFresh(cands, perLevel);
       picks.forEach(q => {
         taken.push(q.id);
         board.push({ id: uid(), cat: cat.id, level: lv.points, qid: q.id, opened: false, treasure: false, winner: null });
@@ -355,6 +375,7 @@
     const t = esc(title || MODES[mode].name);
     if (mode === 'boxes') return `<div class="cover cover-boxes"><span class="cover-title">${t}</span><div class="gift-row"><i></i><i></i><i></i><i></i><i></i></div></div>`;
     if (mode === 'buzz') return `<div class="cover cover-buzz"><span class="cover-title">${t}</span><div class="bell"></div></div>`;
+    if (mode === 'kids') return `<div class="cover cover-kids"><span class="cover-title">${t}</span><div class="kid-row"><i>+</i><i>؟</i><i>★</i><i>×</i><i>☾</i></div></div>`;
     const pts = [100, 200, 300, 500, 200, 100, 300, 500, 100, 200, 500, 300];
     return `<div class="cover cover-board"><span class="cover-title">${t}</span><div class="mini-grid">${pts.map(p => `<i>${p}</i>`).join('')}</div></div>`;
   }
@@ -382,7 +403,7 @@
           <div class="feature-text">
             <span class="tag">${Icon('star8')}لعبة المجالس</span>
             <h2>اجمع ربعك… <span>والمعرفة علينا!</span></h2>
-            <p>ثلاثة أوضاع لعب جماعي في الثقافة الإسلامية والجغرافيا والثقافة العامة، مع فرق للصغار وأكثر من ${fmt(Math.floor(total / 1000) * 1000)} سؤال.</p>
+            <p>أوضاع لعب جماعي في الثقافة الإسلامية والجغرافيا والثقافة العامة، مع مسابقة خاصة للصغار وأكثر من ${fmt(Math.floor(total / 1000) * 1000)} سؤال.</p>
             <div class="feature-actions">
               <button class="btn btn-primary btn-lg" data-action="choose-mode" data-mode="board">${Icon('play')}يلا نلعب</button>
               <button class="btn btn-ghost btn-lg" data-action="scroll-modes">${Icon('grid')}شوف الأوضاع</button>
@@ -447,18 +468,18 @@
     const mode = MODES[m];
     const teamCards = teams.map((t, i) => `
       <div class="team-edit ${t.kids ? 'is-kids' : ''}" style="--team-color:${t.color}">
-        ${t.kids ? '<span class="kids-ribbon">' + Icon('kid') + 'صغار</span>' : ''}
+        ${t.kids || m === 'kids' ? '<span class="kids-ribbon">' + Icon('kid') + 'صغار</span>' : ''}
         <div class="team-edit-head">
           <span class="team-icon big">${t.icon}</span>
           <input class="team-name-input" data-input="team-name" data-team="${i}" value="${esc(t.name)}" maxlength="24" aria-label="اسم الفريق ${i + 1}" placeholder="اسم الفريق" />
           ${teams.length > MIN_TEAMS ? `<button class="icon-btn small remove" data-action="remove-team" data-team="${i}" title="حذف الفريق" aria-label="حذف الفريق">${Icon('x')}</button>` : ''}
         </div>
-        <label class="switch kids-switch">
+        ${m === 'kids' ? '' : `<label class="switch kids-switch">
           <input type="checkbox" data-input="team-kids" data-team="${i}" ${t.kids ? 'checked' : ''} />
           <span class="slider" aria-hidden="true"></span>
           <span>فريق صغار <small>أقل من 12 سنة</small></span>
         </label>
-        ${t.kids ? '<p class="hint kids-hint">أسئلتهم من: الرياضيات • الفيزياء • الأحياء • التربية الإسلامية</p>' : ''}
+        ${t.kids ? '<p class="hint kids-hint">أسئلتهم من: الرياضيات • الفيزياء • الأحياء • التربية الإسلامية</p>' : ''}`}
         <div class="pick-label">اللون المميز</div>
         <div class="color-row">
           ${COLORS.map(c => `<button class="color-dot ${c === t.color ? 'active' : ''}" style="--c:${c}" data-action="team-color" data-team="${i}" data-value="${c}" aria-label="اختيار اللون"></button>`).join('')}
@@ -469,11 +490,11 @@
         </div>
       </div>`).join('');
 
-    const addCard = teams.length < MAX_TEAMS
+    const addCard = teams.length < maxTeams()
       ? `<div class="add-team-card">
-          <button class="add-btn" data-action="add-team"><span class="plus">${Icon('plus')}</span><span>إضافة فريق كبار</span></button>
+          ${m === 'kids' ? '' : `<button class="add-btn" data-action="add-team"><span class="plus">${Icon('plus')}</span><span>إضافة فريق كبار</span></button>`}
           <button class="add-btn kids" data-action="add-kids-team"><span class="plus">${Icon('kid')}</span><span>إضافة فريق صغار</span><small>أقل من 12 سنة</small></button>
-          <small class="add-count">${teams.length} من ${MAX_TEAMS}</small>
+          <small class="add-count">${teams.length} من ${maxTeams()}${m === 'kids' ? ' — الحد الأقصى لمسابقة الصغار' : ''}</small>
         </div>`
       : '';
 
@@ -497,7 +518,7 @@
         </div>
 
         <div class="panel">
-          <div class="panel-title"><h3>${Icon('users')}الفرق المشاركة</h3><span class="badge">${teams.length} / ${MAX_TEAMS}</span></div>
+          <div class="panel-title"><h3>${Icon('users')}الفرق المشاركة</h3><span class="badge">${teams.length} / ${maxTeams()}</span></div>
           <div class="teams-grid">${teamCards}${addCard}</div>
         </div>
 
@@ -507,6 +528,11 @@
             ${m === 'boxes' ? `<div class="setting">
               <label>عدد الصناديق</label>
               ${seg('boxesCount', BOX_COUNTS.map(v => ({ value: v, label: `${fmt(v)} صندوقاً` })))}
+            </div>` : ''}
+            ${m === 'kids' ? `<div class="setting">
+              <label>عدد البطاقات</label>
+              ${seg('kidsCards', KIDS_CARD_OPTIONS.map(v => ({ value: v, label: `${fmt(v)} بطاقة` })))}
+              <p class="hint">4 مواد × 4 مستويات، ${state.settings.kidsCards === 32 ? 'بطاقتان' : 'بطاقة'} لكل مستوى.</p>
             </div>` : ''}
             ${m === 'buzz' ? `<div class="setting">
               <label>عدد أسئلة الجولة</label>
@@ -737,7 +763,7 @@
         <div class="powers">${POWER_KEYS.map(k => powerButton(t, i, k)).join('')}</div>
       </div>`).join('');
 
-    const cols = state.mode === 'boxes' ? '' : CATS.map(cat => `
+    const cols = state.mode === 'boxes' ? '' : boardCats().map(cat => `
       <div class="cat-col cat-${cat.id}">
         <div class="cat-head">
           <span class="cat-icon">${cat.icon}</span>
@@ -785,7 +811,7 @@
         <div class="teams-strip">${strip}</div>
 
         <div class="game-layout">
-          ${state.mode === 'boxes' ? boxesHTML() : `<div class="board">${cols}</div>`}
+          ${state.mode === 'boxes' ? boxesHTML() : `<div class="board ${state.mode === 'kids' ? 'kids-board' : ''}">${cols}</div>`}
           <aside class="leaderboard">
             <h3>${Icon('trophy')}لوحة الصدارة</h3>
             <ol class="lb-list">${lb}</ol>
@@ -1977,7 +2003,12 @@
       case 'go-home': goHome(); break;
       case 'choose-mode':
         if (!MODES[el.dataset.mode]) return;
-        state.mode = el.dataset.mode; state.phase = 'lobby'; save(); Sound.play('open'); render(); window.scrollTo(0, 0);
+        state.mode = el.dataset.mode; state.phase = 'lobby';
+        if (state.mode === 'kids' && state.teams.length > KIDS_MAX_TEAMS) {
+          state.teams = state.teams.slice(0, KIDS_MAX_TEAMS);
+          toast(`مسابقة الصغار تتسع لـ ${KIDS_MAX_TEAMS} فرق — أبقينا أول ${KIDS_MAX_TEAMS} فرق`, 'info');
+        }
+        save(); Sound.play('open'); render(); window.scrollTo(0, 0);
         break;
       case 'scroll-modes': { const m = $('#modes'); if (m) m.scrollIntoView({ behavior: 'smooth', block: 'start' }); break; }
       case 'open-wheel': openWheel(); Sound.play('click'); break;
@@ -2007,11 +2038,11 @@
 
       // الإعداد
       case 'add-team':
-        if (state.teams.length >= MAX_TEAMS) return;
+        if (state.teams.length >= maxTeams()) return;
         state.teams.push(makeTeam(state.teams)); save(); Sound.play('click'); renderLobby();
         break;
       case 'add-kids-team':
-        if (state.teams.length >= MAX_TEAMS) return;
+        if (state.teams.length >= maxTeams()) return;
         state.teams.push(makeTeam(state.teams, true)); save(); Sound.play('click'); renderLobby();
         break;
       case 'import-bank': $('#import-file').click(); break;
@@ -2037,7 +2068,7 @@
         break;
       case 'set': {
         const key = el.dataset.key;
-        state.settings[key] = ['timer', 'boxesCount', 'buzzCount'].includes(key) ? Number(el.dataset.value) : el.dataset.value;
+        state.settings[key] = ['timer', 'boxesCount', 'buzzCount', 'kidsCards'].includes(key) ? Number(el.dataset.value) : el.dataset.value;
         save(); Sound.play('click'); renderLobby();
         break;
       }
