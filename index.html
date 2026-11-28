@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>بوصلة المعرفة — لعبة الأسئلة الجماعية</title>
+  <meta name="description" content="بوصلة المعرفة: لعبة أسئلة جماعية في الثقافة الإسلامية والجغرافيا والثقافة العامة للمجالس والاجتماعات. تصميم أحمد الصيفي (أبو عبدالعزيز)." />
+  <meta name="author" content="أحمد الصيفي (أبو عبدالعزيز)" />
+  <meta name="theme-color" content="#0b1026" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='3' y='3' width='58' height='58' rx='15' fill='%23f5c542' stroke='%230b1026' stroke-width='4'/%3E%3Cg transform='translate(32 32)' fill='%23FFF6E2' stroke='%230b1026' stroke-width='3'%3E%3Crect x='-15.5' y='-15.5' width='31' height='31'/%3E%3Crect x='-15.5' y='-15.5' width='31' height='31' transform='rotate(45)'/%3E%3C/g%3E%3Cpath d='M32 12.5L37.5 32H26.5z' fill='%23f472b6' stroke='%230b1026' stroke-width='2.5'/%3E%3Cpath d='M32 51.5L26.5 32H37.5z' fill='%230b1026'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css?v=4" />
+</head>
+<body>
+  <a class="skip-link" href="#app">تخطَّ إلى المحتوى</a>
+  <div class="stars" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <button class="brand" data-action="go-home" title="الصفحة الرئيسية" aria-label="بوصلة المعرفة — الصفحة الرئيسية">
+      <span id="brand-logo" class="brand-logo"></span>
+      <div class="brand-text">
+        <h1>بوصلة المعرفة</h1>
+        <p class="brand-sub">لعبة الأسئلة الجماعية للمجالس</p>
+      </div>
+    </button>
+    <div class="topbar-actions" id="topbar-actions"></div>
+  </header>
+
+  <main id="app" aria-live="polite"></main>
+
+  <footer class="site-footer">
+    <span class="credit">تصميم <strong>أحمد الصيفي</strong> (أبو عبدالعزيز)</span>
+    <span class="footer-sep" aria-hidden="true">✦</span>
+    <span>بوصلة المعرفة</span>
+  </footer>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" aria-live="assertive"></div>
+  <canvas id="confetti" aria-hidden="true"></canvas>
+
+  <script src="js/icons.js?v=4"></script>
+  <script src="js/questions.js"></script>
+  <script src="js/kids-questions.js"></script>
+  <script src="js/questions-extra.js"></script>
+  <script src="js/questions-majlis.js"></script>
+  <script src="js/bank-arabicmmlu.js"></script>
+  <script src="js/bank-islamicquiz.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/confetti.js"></script>
+  <script src="js/remote.js?v=4"></script>
+  <script src="js/app.js?v=4"></script>
+</body>
+</html>

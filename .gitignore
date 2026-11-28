@@ -1,0 +1,6 @@
+# إعدادات المحرر والجلسات المحلية
+.claude/
+.vscode/
+*.log
+Thumbs.db
+.DS_Store
