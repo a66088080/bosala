@@ -5,7 +5,7 @@
  */
 (function () {
   'use strict';
-  const PASSWORD_HASH = ''; // تُكتب تلقائياً بواسطة tools/set-password.mjs — فارغة = بدون كلمة مرور
+  const PASSWORD_HASH = '668319114eee466ca2272b52142b5620bf95c41cd289d7ed322372c39db9c3eb'; // تُكتب تلقائياً بواسطة tools/set-password.mjs — فارغة = بدون كلمة مرور
   const SALT = 'bosala-gate-v1:';
   const OK_KEY = 'bosala_gate_ok_v1';
 
