@@ -57,6 +57,8 @@
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
     boxes: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
     grid: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+    speak: '<circle cx="9.5" cy="8" r="3.5"/><path d="M3.5 20c0-3.6 2.7-6 6-6s6 2.4 6 6"/><path d="M17 5.5a4.5 4.5 0 0 1 0 5.5M19.5 3a8 8 0 0 1 0 10.5"/>',
+    speakOff: '<circle cx="9.5" cy="8" r="3.5"/><path d="M3.5 20c0-3.6 2.7-6 6-6s6 2.4 6 6"/><path d="M16.5 5l5 5M21.5 5l-5 5"/>',
     copy: '<rect x="8" y="8" width="12.5" height="12.5" rx="2"/><path d="M16 8V5.5A2 2 0 0 0 14 3.5H5.5a2 2 0 0 0-2 2V14a2 2 0 0 0 2 2H8"/>',
     star8: '<path d="M12 2.5l2.8 3.9l4.7-.8l-.8 4.7l3.8 2.7l-3.8 2.8l.8 4.7l-4.7-.8L12 21.5l-2.8-3.8l-4.7.8l.8-4.7l-3.8-2.8l3.8-2.7l-.8-4.7l4.7.8z"/>',
   };

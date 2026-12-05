@@ -52,24 +52,65 @@ window.Remote = (function () {
     open();
   }
 
+  let idRetries = 0;
+  let reopenTimer = null;
+
   function open() {
+    clearTimeout(reopenTimer);
     if (peer) { try { peer.destroy(); } catch (e) { } }
-    peer = new window.Peer('bosala-' + code.toLowerCase(), { debug: 0 });
-    peer.on('open', () => { status = 'ok'; sessionStorage.setItem(ROOM_KEY, code); changed(); });
-    peer.on('error', err => {
-      if (err && err.type === 'unavailable-id') { code = newCode(); open(); return; } // الرمز مستخدم: نولّد غيره
-      if (err && err.type === 'peer-unavailable') return; // جوال انقطع
-      status = 'err'; error = 'تعذّر الاتصال بخادم الربط (' + ((err && err.type) || 'خطأ') + ')'; changed();
+    const pr = peer = new window.Peer('bosala-' + code.toLowerCase(), { debug: 0 });
+    pr.on('open', () => { if (pr !== peer) return; status = 'ok'; idRetries = 0; sessionStorage.setItem(ROOM_KEY, code); changed(); });
+    pr.on('error', err => {
+      if (pr !== peer) return;
+      const t = err && err.type;
+      if (t === 'unavailable-id') {
+        // بعد تحديث الصفحة يبقى الرمز القديم محجوزاً لثوانٍ على خادم الربط؛ نحاول استرجاعه قبل توليد رمز جديد
+        // حتى لا تفقد الجوالات غرفتها
+        if (idRetries++ < 8) { status = 'connecting'; changed(); reopenTimer = setTimeout(open, 2500); return; }
+        idRetries = 0; code = newCode(); open(); return;
+      }
+      if (t === 'peer-unavailable') return; // جوال انقطع
+      // أخطاء الشبكة والخادم مؤقتة غالباً: نعيد المحاولة تلقائياً
+      status = 'connecting'; error = ''; changed();
+      reopenTimer = setTimeout(open, 3000);
     });
-    peer.on('disconnected', () => { status = 'connecting'; changed(); try { peer.reconnect(); } catch (e) { } });
-    peer.on('connection', conn => {
-      const p = { id: conn.peer, conn, team: null, name: '' };
+    pr.on('disconnected', () => {
+      if (pr !== peer || pr.destroyed) return;
+      status = 'connecting'; changed();
+      try { pr.reconnect(); } catch (e) { reopenTimer = setTimeout(open, 3000); }
+    });
+    pr.on('connection', conn => {
+      const p = { id: conn.peer, conn, team: null, name: '', lastSeen: Date.now() };
       conn.on('open', () => { players.push(p); try { onConnect(p); } catch (e) { } changed(); });
-      conn.on('data', d => { if (d && typeof d === 'object') { try { onMessage(d, p); } catch (e) { } } });
-      conn.on('close', () => { const i = players.indexOf(p); if (i >= 0) players.splice(i, 1); changed(); });
-      conn.on('error', () => { });
+      conn.on('data', d => {
+        p.lastSeen = Date.now();
+        if (!d || typeof d !== 'object' || d.type === 'pong') return;
+        // نبضة من الجوال: نرد فوراً (الرد على رسالة لا يتباطأ حتى لو كانت شاشة اللعبة في الخلفية)
+        if (d.type === 'ping') { send(p, { type: 'pong' }); return; }
+        try { onMessage(d, p); } catch (e) { }
+      });
+      conn.on('close', () => drop(p));
+      conn.on('error', () => drop(p));
     });
   }
+
+  function drop(p) {
+    const i = players.indexOf(p);
+    if (i < 0) return;
+    players.splice(i, 1);
+    try { p.conn.close(); } catch (e) { }
+    changed();
+  }
+
+  // نبضة كل 4 ثوانٍ: تُبقي الاتصال حياً، وتكشف الجوالات التي انقطعت دون إشعار فتُزال من القائمة
+  setInterval(() => {
+    if (!players.length) return;
+    const now = Date.now();
+    players.slice().forEach(p => {
+      if (now - p.lastSeen > 30000) drop(p);
+      else send(p, { type: 'ping', t: now });
+    });
+  }, 4000);
 
   function send(p, msg) { try { if (p.conn && p.conn.open) p.conn.send(msg); } catch (e) { } }
   function broadcast(msg) { players.forEach(p => send(p, msg)); }
@@ -81,6 +122,9 @@ window.Remote = (function () {
     qr.make();
     return qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
   }
+
+  // إن كان الربط شغّالاً في هذه الجلسة ثم حُدّثت الصفحة: نعيد فتح نفس الغرفة تلقائياً
+  if (sessionStorage.getItem(ROOM_KEY)) setTimeout(start, 300);
 
   return {
     start, send, broadcast, qrSvg,

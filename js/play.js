@@ -14,11 +14,15 @@
   let myName = localStorage.getItem('bosala_play_name') || '';
   let myTeam = null;
   let peer = null, conn = null;
-  let status = 'idle'; // idle | connecting | ok | err
+  let status = 'idle'; // idle | connecting | ok | reconnecting | err
   let errMsg = '';
   let st = null;
   let sentKey = ''; // يمنع الإرسال المكرر لنفس السؤال
-  let retries = 0;
+  let attempt = 0; // محاولات إعادة الاتصال المتتالية
+  let retryTimer = null;
+  let lastHeard = 0; // آخر رسالة وصلت من شاشة اللعبة
+  let wakeLock = null;
+  const DEAD_MS = 12000; // شاشة اللعبة ترسل نبضة كل 4 ثوانٍ؛ غيابها 12 ثانية = اتصال ميت
 
   $('#play-logo').innerHTML = window.LOGO_SVG || '';
   const teamKey = () => 'bosala_play_team_' + code;
@@ -34,36 +38,96 @@
     });
   }
 
+  /* الاتصال بشاشة اللعبة — مع إعادة اتصال تلقائية بلا حد (بتأخير متزايد حتى 10 ثوانٍ) */
   async function connect() {
+    clearTimeout(retryTimer);
     if (!code) { status = 'idle'; return render(); }
-    status = 'connecting'; errMsg = ''; render();
-    try { await load(PEER_SRC); } catch (e) { status = 'err'; errMsg = 'تعذّر تحميل مكتبة الاتصال — تأكد من الإنترنت.'; return render(); }
-    if (peer) { try { peer.destroy(); } catch (e) { } }
-    peer = new window.Peer({ debug: 0 });
-    peer.on('open', () => {
-      conn = peer.connect('bosala-' + code.toLowerCase(), { reliable: true });
-      conn.on('open', () => {
-        status = 'ok'; retries = 0;
+    if (status !== 'reconnecting') { status = 'connecting'; errMsg = ''; }
+    render();
+    try { await load(PEER_SRC); } catch (e) { return scheduleRetry('تعذّر تحميل مكتبة الاتصال — تأكد من الإنترنت.'); }
+    teardown();
+    const p = peer = new window.Peer({ debug: 0 });
+    p.on('open', () => {
+      if (p !== peer) return;
+      const c = conn = p.connect('bosala-' + code.toLowerCase(), { reliable: true });
+      const openTimer = setTimeout(() => { if (c === conn && !c.open) scheduleRetry('تأخر الرد من شاشة اللعبة'); }, 10000);
+      c.on('open', () => {
+        if (c !== conn) return;
+        clearTimeout(openTimer);
+        status = 'ok'; attempt = 0; errMsg = ''; lastHeard = Date.now();
         localStorage.setItem('bosala_play_room', code);
-        if (myTeam != null) conn.send({ type: 'hello', team: myTeam, name: myName });
+        if (myTeam != null) c.send({ type: 'hello', team: myTeam, name: myName });
+        keepAwake();
         render();
       });
-      conn.on('data', d => { if (d && d.type === 'state') onState(d); });
-      conn.on('close', () => {
-        status = 'err'; errMsg = 'انقطع الاتصال بشاشة اللعبة.'; render();
-        if (retries++ < 5) setTimeout(connect, 2000 * retries);
+      c.on('data', d => {
+        if (c !== conn || !d) return;
+        lastHeard = Date.now();
+        if (d.type === 'ping') { try { c.send({ type: 'pong' }); } catch (e) { } }
+        else if (d.type === 'state') onState(d);
       });
+      c.on('close', () => { if (c === conn) scheduleRetry('انقطع الاتصال بشاشة اللعبة'); });
+      c.on('error', () => { if (c === conn) scheduleRetry('انقطع الاتصال بشاشة اللعبة'); });
     });
-    peer.on('error', e => {
-      status = 'err';
-      errMsg = e && e.type === 'peer-unavailable'
-        ? 'لم أجد غرفة بهذا الرمز. تأكد من الرمز وأن المقدّم فتح «ربط الجوالات» على شاشة اللعبة.'
-        : 'تعذّر الاتصال (' + ((e && e.type) || 'خطأ') + ').';
-      render();
+    // انقطاع خادم الربط فقط: قناة البيانات مع شاشة اللعبة قد تبقى سليمة، فنعيد ربط الخادم بهدوء
+    p.on('disconnected', () => { if (p === peer && !p.destroyed) { try { p.reconnect(); } catch (e) { } } });
+    p.on('error', e => {
+      if (p !== peer) return;
+      const t = e && e.type;
+      // رمز خاطئ من البداية: نتوقف بعد عدة محاولات ونعرض الخطأ. أما إن كنا متصلين سابقاً فالمقدّم غالباً يحدّث صفحته، فنواصل المحاولة
+      if (t === 'peer-unavailable' && !st && attempt >= 4) {
+        teardown(); status = 'err';
+        errMsg = 'لم أجد غرفة بهذا الرمز. تأكد من الرمز وأن المقدّم فتح «ربط الجوالات» على شاشة اللعبة.';
+        return render();
+      }
+      scheduleRetry(t === 'peer-unavailable' ? 'شاشة اللعبة غير متاحة الآن — نعيد المحاولة' : 'ضعف في الاتصال — نعيد المحاولة');
     });
   }
 
-  function send(msg) { if (conn && conn.open) conn.send(msg); }
+  function teardown() {
+    const c = conn, p = peer;
+    conn = null; peer = null;
+    try { if (c) c.close(); } catch (e) { }
+    try { if (p) p.destroy(); } catch (e) { }
+  }
+
+  function scheduleRetry(msg) {
+    clearTimeout(retryTimer);
+    teardown();
+    status = 'reconnecting'; errMsg = msg;
+    render();
+    const delay = Math.min(10000, Math.round(1000 * Math.pow(1.6, attempt++)));
+    retryTimer = setTimeout(connect, delay);
+  }
+
+  function reconnectNow() { attempt = 0; connect(); }
+
+  // إبقاء شاشة الجوال مضاءة أثناء اللعب: إطفاء الشاشة يوقف المتصفح ويقطع الاتصال
+  async function keepAwake() {
+    try {
+      if ('wakeLock' in navigator && !wakeLock && document.visibilityState === 'visible') {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    } catch (e) { wakeLock = null; }
+  }
+
+  // نبض: الجوال يرسل ping كل 4 ثوانٍ وشاشة اللعبة ترد فوراً؛ إن لم يصلنا شيء لفترة نعتبر الاتصال ميتاً ونعيده
+  setInterval(() => {
+    if (status !== 'ok') return;
+    if (Date.now() - lastHeard > DEAD_MS) return scheduleRetry('انقطع الاتصال بشاشة اللعبة');
+    send({ type: 'ping' });
+  }, 4000);
+  // عند العودة للصفحة (بعد قفل الشاشة أو التبديل لتطبيق آخر) أو عودة الإنترنت: نعيد الاتصال فوراً
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !code || status === 'idle' || status === 'err') return;
+    keepAwake();
+    if (status !== 'ok' || Date.now() - lastHeard > DEAD_MS) reconnectNow();
+  });
+  addEventListener('online', () => { if (code && (status === 'reconnecting' || status === 'connecting')) reconnectNow(); });
+  addEventListener('pageshow', e => { if (e.persisted && code) reconnectNow(); });
+
+  function send(msg) { if (conn && conn.open) { try { conn.send(msg); } catch (e) { } } }
 
   function onState(d) {
     const prev = st;
@@ -88,7 +152,7 @@
 
   function render() {
     const connEl = $('#play-conn');
-    connEl.textContent = { idle: 'غير متصل', connecting: 'جارٍ الاتصال…', ok: 'متصل', err: 'غير متصل' }[status];
+    connEl.textContent = { idle: 'غير متصل', connecting: 'جارٍ الاتصال…', ok: 'متصل', reconnecting: 'إعادة الاتصال…', err: 'غير متصل' }[status];
     connEl.className = 'remote-status ' + (status === 'ok' ? 'ok' : status === 'err' ? 'err' : '');
     const root = $('#play');
 
@@ -104,8 +168,9 @@
         </section>`;
       return;
     }
-    if (status === 'connecting') {
-      root.innerHTML = `<section class="p-card p-center"><div class="p-spinner" aria-hidden="true"></div><p>جارٍ الاتصال بالغرفة <strong dir="ltr">${esc(code)}</strong>…</p></section>`;
+    if (status === 'connecting' || (status === 'reconnecting' && !st)) {
+      root.innerHTML = `<section class="p-card p-center"><div class="p-spinner" aria-hidden="true"></div><p>${status === 'reconnecting' ? esc(errMsg) + ' — ' : ''}جارٍ الاتصال بالغرفة <strong dir="ltr">${esc(code)}</strong>…</p>
+        ${status === 'reconnecting' ? '<button class="btn btn-ghost p-wide" data-act="change-room">تغيير الرمز</button>' : ''}</section>`;
       return;
     }
     if (status === 'err') {
@@ -163,6 +228,7 @@
     }
 
     root.innerHTML = `
+      ${status === 'reconnecting' ? `<div class="p-reconnect" role="status"><span class="p-spinner small" aria-hidden="true"></span>${esc(errMsg)}… <button class="p-link" data-act="retry">أعد الآن</button></div>` : ''}
       <section class="p-me" style="--team-color:${me.color}">
         <span class="p-team-icon">${me.icon}</span>
         <div><strong>${esc(me.name)}</strong><small>${myName ? esc(myName) + ' • ' : ''}<button class="p-link" data-act="change-team">تغيير الفريق</button></small></div>
@@ -195,10 +261,10 @@
       localStorage.setItem('bosala_play_name', myName);
       const t = Number(localStorage.getItem(teamKey()));
       myTeam = localStorage.getItem(teamKey()) !== null && Number.isInteger(t) ? t : null;
-      retries = 0;
-      connect();
-    } else if (a === 'retry') { retries = 0; connect(); }
-    else if (a === 'change-room') { status = 'idle'; if (peer) { try { peer.destroy(); } catch (er) { } } render(); }
+      st = null;
+      reconnectNow();
+    } else if (a === 'retry') reconnectNow();
+    else if (a === 'change-room') { clearTimeout(retryTimer); teardown(); st = null; status = 'idle'; render(); }
     else if (a === 'team') chooseTeam(Number(el.dataset.i));
     else if (a === 'change-team') { myTeam = null; localStorage.removeItem(teamKey()); render(); }
     else if (a === 'answer' && st && st.q) {

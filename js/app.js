@@ -365,6 +365,7 @@
     html += `<button class="icon-btn" data-action="open-wheel" title="عجلة القرعة" aria-label="عجلة القرعة">${Icon('spin')}</button>`;
     html += `<button class="icon-btn" data-action="open-presenter" title="شاشة المقدّم: نافذة منفصلة تُظهر الإجابة للمقدّم فقط" aria-label="شاشة المقدّم">${Icon('monitor')}</button>`;
     html += `<button class="icon-btn ${phones ? 'on' : ''}" data-action="open-remote" title="ربط الجوالات${phones ? ` (${phones} متصل)` : ''}" aria-label="ربط الجوالات">${Icon('phone')}</button>`;
+    if (Speech.supported) html += `<button class="icon-btn ${Speech.enabled() ? 'on' : ''}" data-action="toggle-speech" aria-pressed="${Speech.enabled()}" title="${Speech.enabled() ? 'إيقاف قراءة الأسئلة بصوت' : 'تشغيل قراءة الأسئلة بصوت'}" aria-label="قراءة الأسئلة بصوت">${Icon(Speech.enabled() ? 'speak' : 'speakOff')}</button>`;
     html += `<button class="icon-btn" data-action="toggle-fullscreen" title="ملء الشاشة" aria-label="ملء الشاشة">${Icon('expand')}</button>`;
     html += `<button class="icon-btn" data-action="toggle-mute" aria-pressed="${muted}" title="${muted ? 'تشغيل الصوت' : 'كتم الصوت'}" aria-label="${muted ? 'تشغيل الصوت' : 'كتم الصوت'}">${Icon(muted ? 'mute' : 'volume')}</button>`;
     $('#topbar-actions').innerHTML = html;
@@ -542,6 +543,18 @@
               <label>${m === 'buzz' ? 'مدة فتح الجرس لكل سؤال' : 'مدة المؤقت لكل سؤال'}</label>
               ${seg('timer', TIMER_OPTIONS.map(v => ({ value: v, label: `${fmt(v)} ثانية` })))}
             </div>
+            ${Speech.supported ? `<div class="setting">
+              <label class="switch">
+                <input type="checkbox" data-input="speech-toggle" ${Speech.enabled() ? 'checked' : ''} />
+                <span class="slider" aria-hidden="true"></span>
+                <span>قراءة الأسئلة بصوت</span>
+              </label>
+              ${Speech.enabled() ? `<div class="seg" role="radiogroup" aria-label="سرعة القراءة" style="margin-top:.5rem">
+                ${[[0.8, 'بطيئة'], [0.95, 'عادية'], [1.15, 'سريعة']].map(([v, l]) => `<button role="radio" aria-checked="${Speech.rate() === v}" class="${Speech.rate() === v ? 'active' : ''}" data-action="speech-rate" data-value="${v}">${l}</button>`).join('')}
+                <button data-action="speech-test">${Icon('speak')}تجربة</button>
+              </div>` : ''}
+              <p class="hint">${Speech.hasArabicVoice() ? `يُقرأ السؤال وخياراته عند فتحه، ثم الإجابة الصحيحة عند كشفها. يبدأ المؤقت بعد انتهاء القراءة. الصوت: ${esc(Speech.voiceName())}` : 'لم أجد صوتاً عربياً مثبتاً على هذا الجهاز؛ قد تكون القراءة غير واضحة. ثبّت اللغة العربية في إعدادات الكلام بالنظام.'}</p>
+            </div>` : ''}
             ${m !== 'buzz' ? `<div class="setting">
               <label>مكافأة سرقة السؤال</label>
               ${seg('stealMode', [{ value: 'half', label: 'نصف النقاط' }, { value: 'full', label: 'كامل النقاط' }])}
@@ -901,7 +914,31 @@
     renderModal();
     Sound.play(treasure ? 'treasure' : 'open');
     if (treasure) setTimeout(() => Confetti.burst(60, 0.5, 0.2), 150);
-    startTimer();
+    startAfterSpeech();
+  }
+
+  /* ---------- قراءة السؤال بصوت ---------- */
+  const SPOKEN_LETTERS = ['ألف', 'باء', 'جيم', 'دال'];
+  function questionSpeech(c) {
+    return [c.q.q, ...c.order.map((oi, pos) => `${SPOKEN_LETTERS[pos]}: ${c.q.options[oi]}`)];
+  }
+  /* يبدأ المؤقت بعد انتهاء قراءة السؤال (إن كانت القراءة مفعّلة) حتى يكون الوقت عادلاً */
+  function startAfterSpeech() {
+    const c = state.current;
+    if (!c) return;
+    if (!Speech.enabled()) return startTimer();
+    c.reading = true;
+    updateTimerUI();
+    Speech.say(questionSpeech(c), () => {
+      if (state.current !== c) return;
+      c.reading = false;
+      if (!timerHandle && (c.phase === 'answer' || c.phase === 'steal' || c.phase === 'buzzing')) startTimer();
+    });
+  }
+  function speakReveal(c) {
+    if (!c || c.phase !== 'reveal' || c.revealSpoken) return;
+    c.revealSpoken = true;
+    Speech.say(['الإجابة الصحيحة: ' + c.q.options[c.q.answer]]);
   }
 
   function potentialPoints(c) {
@@ -972,6 +1009,7 @@
     if (c.source === 'buzz') return answerBuzz(opt);
     if (c.removed.includes(opt) || c.wrongPicks.includes(opt)) return;
     stopTimer();
+    Speech.stop();
     const team = state.teams[c.answeringIdx];
     const elapsed = c.duration - c.timeLeft;
     c.picked = opt;
@@ -1088,7 +1126,7 @@
     Sound.play('power');
     renderGame();
     renderModal(key === 'swap' ? 'swap-in' : '');
-    if (key === 'swap') startTimer();
+    if (key === 'swap') { stopTimer(); startAfterSpeech(); }
   }
 
   function useFreeze(ti) {
@@ -1307,7 +1345,7 @@
     save();
     renderGame();
     Sound.play('open');
-    startTimer();
+    startAfterSpeech();
   }
 
   /* ضغطة جرس: من لوحة المفاتيح أو الشاشة أو الجوال — أول من يصل يجيب */
@@ -1316,6 +1354,7 @@
     if (state.phase !== 'game' || state.mode !== 'buzz' || !c || c.source !== 'buzz' || c.phase !== 'buzzing') return;
     if (!state.teams[ti] || c.lockedOut.includes(ti)) return;
     stopTimer();
+    Speech.stop();
     c.buzzLeft = c.timeLeft;
     c.answeringIdx = ti; c.teamIdx = ti;
     c.phase = 'answer';
@@ -1332,6 +1371,7 @@
     const c = state.current;
     if (c.phase !== 'answer' || c.removed.includes(opt) || c.wrongPicks.includes(opt)) return;
     stopTimer();
+    Speech.stop();
     const ti = c.answeringIdx;
     const team = state.teams[ti];
     c.picked = opt;
@@ -1479,6 +1519,7 @@
               <span class="chip gold">${fmt(c.level)} نقطة</span>
               ${c.kids ? '<span class="chip kids">' + Icon('kid') + 'سؤال الصغار</span>' : ''}
             </div>
+            ${speakBtn()}
             <div class="timer" id="timer" aria-label="الوقت المتبقي">
               <svg viewBox="0 0 60 60"><circle class="ring-bg" cx="30" cy="30" r="26"></circle><circle class="ring-fg" cx="30" cy="30" r="26" stroke-dasharray="${RING_C}" stroke-dashoffset="0"></circle></svg>
               <span class="timer-num">${fmt(Math.ceil(c.timeLeft))}</span>
@@ -1495,6 +1536,7 @@
         </div>
       </section>`;
     updateTimerUI();
+    speakReveal(c);
     const nx = $('.buzz-stage [data-action="next"]');
     if (nx) nx.focus({ preventScroll: true });
   }
@@ -1766,8 +1808,13 @@
     }
   };
 
+  function speakBtn() {
+    if (!Speech.supported) return '';
+    return `<button class="icon-btn small speak-btn" data-action="speak-question" title="أعد قراءة السؤال بصوت" aria-label="أعد قراءة السؤال">${Icon('speak')}</button>`;
+  }
+
   /* ---------------- نافذة السؤال ---------------- */
-  function closeModal() { $('#modal-root').innerHTML = ''; }
+  function closeModal() { $('#modal-root').innerHTML = ''; if (window.Speech) Speech.stop(); }
 
   function shakeModal() {
     const m = $('#qmodal');
@@ -1860,6 +1907,7 @@
               <span class="chip lvl lvl-${c.level}">${lv.label}</span>
               <span class="chip gold q-points">${fmt(potentialPoints(c))} نقطة</span>
             </div>
+            ${speakBtn()}
             <div class="timer" id="timer" aria-label="الوقت المتبقي">
               <svg viewBox="0 0 60 60"><circle class="ring-bg" cx="30" cy="30" r="26"></circle><circle class="ring-fg" cx="30" cy="30" r="26" stroke-dasharray="${RING_C}" stroke-dashoffset="0"></circle></svg>
               <span class="timer-num">${fmt(Math.ceil(c.timeLeft))}</span>
@@ -1878,6 +1926,7 @@
         </div>
       </div>`;
     updateTimerUI();
+    speakReveal(c);
     const focusEl = $('#qmodal [data-action="next"]') || $('#qmodal .steal-btn');
     if (focusEl) focusEl.focus({ preventScroll: true });
   }
@@ -2022,6 +2071,16 @@
       case 'close-tool': remoteOpen = false; closeTool(); break;
       case 'open-presenter': openPresenter(); break;
       case 'toggle-fullscreen': toggleFullscreen(); break;
+      case 'toggle-speech':
+        Speech.setEnabled(!Speech.enabled()); renderTopbar();
+        if (state.phase === 'lobby') renderLobby();
+        toast(Speech.enabled() ? (Speech.hasArabicVoice() ? 'تم تشغيل قراءة الأسئلة بصوت' : 'تم التشغيل — لكن لا يوجد صوت عربي مثبت على هذا الجهاز') : 'تم إيقاف قراءة الأسئلة', Speech.enabled() && !Speech.hasArabicVoice() ? 'error' : 'info');
+        break;
+      case 'speak-question':
+        if (state.current) { const wasOn = Speech.enabled(); if (!wasOn) Speech.setEnabled(true); Speech.say(questionSpeech(state.current)); if (!wasOn) { renderTopbar(); } }
+        break;
+      case 'speech-rate': Speech.setRate(Number(el.dataset.value)); renderLobby(); Speech.say(['هذه سرعة القراءة']); break;
+      case 'speech-test': Speech.say(['أهلاً بكم في بوصلة المعرفة', 'ما عاصمة المملكة العربية السعودية؟']); break;
       case 'open-remote': openRemote(); break;
       case 'copy-join': {
         const u = joinUrl();
@@ -2142,6 +2201,7 @@
   });
   document.addEventListener('change', e => {
     const el = e.target;
+    if (el.dataset.input === 'speech-toggle') { Speech.setEnabled(el.checked); renderTopbar(); renderLobby(); return; }
     if (el.dataset.input === 'custom-toggle') {
       state.settings.customEnabled = el.checked;
       save(); Sound.play('click'); renderLobby();
